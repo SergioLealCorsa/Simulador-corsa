@@ -1,0 +1,720 @@
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+
+// ==========================================
+// COLORES CORPORATIVOS CORSA
+// ==========================================
+const CORSA_BLUE = "#002060";
+const CORSA_GREEN = "#00B050";
+
+// ==========================================
+// CONFIGURACIÓN DE NIVELES ESTÁTICOS (ENSAMBLAJE + CONDUCCIÓN)
+// Curva de velocidad suavizada y distancias más cortas
+// ==========================================
+const LEVELS = {
+  1: { name: "Novato Corsa", time: 30, truckSpeed: 0, truckAmp: 0, dark: false, wind: 0, driveDist: 1000, driveSpeed: 0.6, obsFreq: 0.015 },
+  2: { name: "Ruta en Movimiento", time: 25, truckSpeed: 0.002, truckAmp: 10, dark: false, wind: 0, driveDist: 1200, driveSpeed: 0.75, obsFreq: 0.018 },
+  3: { name: "Túnel Oscuro", time: 25, truckSpeed: 0.0025, truckAmp: 12, dark: true, wind: 0, driveDist: 1400, driveSpeed: 0.72, obsFreq: 0.02 },
+  4: { name: "Vientos Fuertes", time: 20, truckSpeed: 0.003, truckAmp: 15, dark: false, wind: 0.3, driveDist: 1600, driveSpeed: 0.84, obsFreq: 0.022 },
+  5: { name: "Prueba Maestra", time: 15, truckSpeed: 0.004, truckAmp: 18, dark: true, wind: 0.4, driveDist: 1800, driveSpeed: 0.96, obsFreq: 0.025 }
+};
+
+// ==========================================
+// COMPONENTES SVG CORPORATIVOS Y PIEZAS
+// ==========================================
+
+const LogoCorsa = ({ x = 0, y = 0, scale = 1, className = "" }) => (
+  <g transform={`translate(${x}, ${y}) scale(${scale})`} className={className}>
+    <path
+      d="M 5 28 L 35 28 L 45 43 L 125 43 L 135 13 L 175 13"
+      fill="none" stroke="#020617" strokeWidth="8" strokeLinejoin="round" strokeLinecap="butt"
+    />
+    <path
+      d="M 5 28 L 35 28 L 45 43 L 125 43 L 135 13 L 175 13"
+      fill="none" stroke={CORSA_GREEN} strokeWidth="6" strokeLinejoin="round" strokeLinecap="butt"
+    />
+    {[15, 27, 39].map((cx) => (
+      <polygon key={`mount-${cx}`} points={`${cx-3.5},31 ${cx+3.5},31 ${cx},37`} fill={CORSA_GREEN} stroke="#020617" strokeWidth="1" strokeLinejoin="round" />
+    ))}
+    {[15, 27, 39].map((cx) => (
+      <g key={`wheel-${cx}`}>
+        <circle cx={cx} cy="40" r="5.5" fill={CORSA_BLUE} stroke="#020617" strokeWidth="1" />
+        <circle cx={cx} cy="40" r="3" fill={CORSA_GREEN} />
+        <circle cx={cx} cy="40" r="1.2" fill="#020617" />
+      </g>
+    ))}
+    <text x="48" y="39" fontFamily="Arial Black, Impact, sans-serif" fontSize="28" fontWeight="900" fill={CORSA_BLUE} stroke="#020617" strokeWidth="0.5">COR</text>
+    <text x="142" y="39" fontFamily="Arial Black, Impact, sans-serif" fontSize="28" fontWeight="900" fill={CORSA_BLUE} stroke="#020617" strokeWidth="0.5">A</text>
+    <text x="50" y="55" fontFamily="Arial, sans-serif" fontSize="10.5" fontWeight="bold" fill={CORSA_BLUE}>Transportes. S.A. de C.V.</text>
+  </g>
+);
+
+const CarRearSVG = ({ color = "#ef4444" }) => (
+  <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-xl">
+    <ellipse cx="50" cy="90" rx="45" ry="8" fill="#000" opacity="0.4" />
+    <rect x="5" y="65" width="15" height="25" fill="#020617" rx="3" />
+    <rect x="80" y="65" width="15" height="25" fill="#020617" rx="3" />
+    <rect x="10" y="30" width="80" height="55" fill={color} rx="12" />
+    <rect x="20" y="15" width="60" height="35" fill={color} rx="8" />
+    <rect x="25" y="20" width="50" height="25" fill="#1e293b" rx="5" />
+    <rect x="15" y="70" width="70" height="15" fill="#334155" rx="4" />
+    <rect x="18" y="72" width="15" height="6" fill="#f87171" rx="2" />
+    <rect x="67" y="72" width="15" height="6" fill="#f87171" rx="2" />
+  </svg>
+);
+
+const TruckSideSVG = ({ className = "", isGlowing = false }) => (
+  <svg viewBox="0 0 340 200" className={`w-full h-full transition-all duration-300 ${className} ${isGlowing ? 'drop-shadow-[0_0_25px_rgba(0,176,80,0.9)]' : 'drop-shadow-2xl'}`}>
+    <ellipse cx="170" cy="190" rx="150" ry="10" fill="#000" opacity="0.5" />
+    <g className="animate-smoke opacity-60"><circle cx="160" cy="10" r="10" fill="#cbd5e1" /><circle cx="175" cy="0" r="15" fill="#94a3b8" /></g>
+    <rect x="20" y="135" width="300" height="15" fill="#1e293b" rx="2" />
+    <g>
+      {[70, 140, 275].map((cx, i) => (
+        <g key={`wheel-side-${i}`}>
+          <circle cx={cx} cy="160" r="32" fill="#020617" />
+          <circle cx={cx} cy="160" r="26" fill="#1e293b" stroke="#334155" strokeWidth="2" strokeDasharray="5 3" />
+          <circle cx={cx} cy="160" r="16" fill={CORSA_BLUE} />
+          <circle cx={cx} cy="160" r="8" fill={CORSA_GREEN} /><circle cx={cx} cy="160" r="3" fill="#fff" />
+        </g>
+      ))}
+    </g>
+    <rect x="180" y="140" width="55" height="25" fill="#cbd5e1" rx="10" />
+    <rect x="190" y="140" width="6" height="25" fill="#0f172a" opacity="0.8" />
+    <path d="M 85 125 L 125 125 L 130 135 L 80 135 Z" fill={isGlowing ? CORSA_GREEN : "#334155"} />
+    <rect x="100" y="118" width="10" height="7" fill={isGlowing ? "#ffffff" : "#0f172a"} />
+    <rect x="160" y="15" width="16" height="120" fill="#cbd5e1" rx="4" />
+    <path d="M 170 30 L 235 30 C 245 30, 255 40, 260 50 L 270 85 L 315 90 C 325 90, 330 100, 330 110 L 330 135 L 170 135 Z" fill="#f1f5f9" />
+    <rect x="170" y="15" width="65" height="120" fill="#f1f5f9" rx="8" />
+    <path d="M 170 15 L 230 15 L 245 30 L 170 30 Z" fill={CORSA_BLUE} />
+    <path d="M 170 90 L 270 90 L 285 110 L 170 110 Z" fill={CORSA_GREEN} />
+    <path d="M 170 105 L 280 105 L 290 120 L 170 120 Z" fill={CORSA_BLUE} />
+    <path d="M 230 35 L 240 35 C 250 35, 255 45, 260 55 L 265 80 L 230 80 Z" fill="#020617" />
+    <rect x="320" y="85" width="15" height="50" fill="#cbd5e1" rx="2" />
+    <rect x="295" y="130" width="40" height="14" fill="#cbd5e1" rx="4" /> 
+    <circle cx="325" cy="95" r="7" fill="#ffffff" />
+  </svg>
+);
+
+const TrailerSideSVG = ({ className = "" }) => (
+  <svg viewBox="0 0 580 200" className={`w-full h-full drop-shadow-[0_20px_25px_rgba(0,0,0,0.5)] ${className}`}>
+    <ellipse cx="290" cy="190" rx="280" ry="10" fill="#000" opacity="0.5" />
+    <g>
+      {[100, 170].map((cx, i) => (
+        <g key={`tr-wheel-${i}`}>
+          <circle cx={cx} cy="160" r="32" fill="#020617" />
+          <circle cx={cx} cy="160" r="26" fill="#1e293b" stroke="#334155" strokeWidth="2" strokeDasharray="5 3" />
+          <circle cx={cx} cy="160" r="16" fill={CORSA_BLUE} />
+          <circle cx={cx} cy="160" r="8" fill={CORSA_GREEN} /><circle cx={cx} cy="160" r="3" fill="#fff" />
+        </g>
+      ))}
+    </g>
+    <rect x="450" y="140" width="20" height="40" fill="#64748b" />
+    <rect x="520" y="140" width="14" height="15" fill="#020617" />
+    <rect x="515" y="150" width="24" height="6" fill="#020617" rx="3" />
+    <rect x="550" y="30" width="25" height="80" fill="#cbd5e1" rx="4" />
+    <rect x="20" y="130" width="530" height="12" fill={CORSA_BLUE} rx="2" />
+    <rect x="20" y="10" width="530" height="120" fill="#f1f5f9" rx="4" />
+    <rect x="20" y="10" width="18" height="120" fill="#cbd5e1" rx="2" />
+    <rect x="535" y="10" width="15" height="120" fill="#cbd5e1" rx="2" />
+    <LogoCorsa x="180" y="40" scale="1.4" />
+    <circle cx="30" cy="125" r="5" fill="#ef4444" />
+  </svg>
+);
+
+const TruckRearSVG = ({ className = "", isGlowing = false }) => (
+  <svg viewBox="0 0 200 220" className={`w-full h-full transition-all duration-300 ${className} ${isGlowing ? 'drop-shadow-[0_0_30px_rgba(0,176,80,1)]' : 'drop-shadow-[0_25px_25px_rgba(0,0,0,0.7)]'}`}>
+    <ellipse cx="100" cy="210" rx="85" ry="10" fill="#000" opacity="0.6" />
+    <g>
+      <rect x="20" y="130" width="22" height="60" fill="#020617" rx="4" />
+      <rect x="44" y="130" width="22" height="60" fill="#020617" rx="4" />
+      <rect x="134" y="130" width="22" height="60" fill="#020617" rx="4" />
+      <rect x="158" y="130" width="22" height="60" fill="#020617" rx="4" />
+      {[135, 145, 155, 165, 175, 185].map(y => (
+        <g key={y}>
+          <line x1="20" y1={y} x2="42" y2={y} stroke="#1e293b" strokeWidth="1.5" />
+          <line x1="44" y1={y} x2="66" y2={y} stroke="#1e293b" strokeWidth="1.5" />
+          <line x1="134" y1={y} x2="156" y2={y} stroke="#1e293b" strokeWidth="1.5" />
+          <line x1="158" y1={y} x2="180" y2={y} stroke="#1e293b" strokeWidth="1.5" />
+        </g>
+      ))}
+    </g>
+    <rect x="42" y="155" width="116" height="14" fill="#1e293b" />
+    <circle cx="100" cy="162" r="16" fill="#334155" />
+    <circle cx="100" cy="162" r="8" fill="#0f172a" />
+    <rect x="18" y="155" width="50" height="35" fill="#020617" rx="2" />
+    <rect x="132" y="155" width="50" height="35" fill="#020617" rx="2" />
+    <text x="43" y="175" fontFamily="Arial Black, sans-serif" fontSize="9" fill="#fff" textAnchor="middle" fontStyle="italic">CORSA</text>
+    <text x="157" y="175" fontFamily="Arial Black, sans-serif" fontSize="9" fill="#fff" textAnchor="middle" fontStyle="italic">CORSA</text>
+    <rect x="18" y="186" width="50" height="4" fill="#ef4444" />
+    <rect x="132" y="186" width="50" height="4" fill="#ef4444" />
+    <rect x="75" y="115" width="12" height="45" fill="#1e293b" />
+    <rect x="113" y="115" width="12" height="45" fill="#1e293b" />
+    <rect x="60" y="115" width="80" height="20" fill="#020617" />
+    <rect x="32" y="10" width="14" height="120" fill="#cbd5e1" rx="7" />
+    <rect x="154" y="10" width="14" height="120" fill="#cbd5e1" rx="7" />
+    <path d="M 50 120 L 150 120 L 142 20 Q 100 0 58 20 Z" fill={CORSA_BLUE} />
+    <rect x="70" y="45" width="60" height="35" fill="#020617" rx="5" stroke="#334155" strokeWidth="2" />
+    {[80, 90, 100, 110, 120].map((cx, i) => <circle key={i} cx={cx} cy="15" r="2.5" fill="#facc15" />)}
+    <g className="transition-transform duration-300" style={{ transform: isGlowing ? 'scale(1.15) translateY(-8px)' : 'scale(1)', transformOrigin: '100px 125px' }}>
+      <path d="M 65 105 L 135 105 L 125 135 Q 100 125 75 135 Z" fill={isGlowing ? CORSA_GREEN : "#475569"} stroke={isGlowing ? "#fff" : "none"} strokeWidth="2" />
+      <path d="M 85 135 L 100 110 L 115 135 Z" fill="#0f172a" />
+      {isGlowing && <circle cx="100" cy="120" r="22" fill="#fff" opacity="0.6" className="animate-ping" />}
+    </g>
+  </svg>
+);
+
+const TrailerRearSVG = ({ className = "" }) => (
+  <svg viewBox="0 0 200 220" className={`w-full h-full drop-shadow-[0_25px_25px_rgba(0,0,0,0.7)] ${className}`}>
+    <ellipse cx="100" cy="210" rx="90" ry="10" fill="#000" opacity="0.6" />
+    <g>
+      <rect x="30" y="145" width="140" height="20" fill="#0f172a" />
+      <rect x="40" y="160" width="120" height="14" fill="#1e293b" />
+      <circle cx="55" cy="166" r="6" fill="#0f172a" />
+      <circle cx="145" cy="166" r="6" fill="#0f172a" />
+      <rect x="18" y="145" width="20" height="50" fill="#020617" rx="3" />
+      <rect x="40" y="145" width="20" height="50" fill="#020617" rx="3" />
+      <rect x="140" y="145" width="20" height="50" fill="#020617" rx="3" />
+      <rect x="162" y="145" width="20" height="50" fill="#020617" rx="3" />
+    </g>
+    <rect x="12" y="10" width="176" height="145" fill="#cbd5e1" rx="2" />
+    <rect x="16" y="14" width="168" height="137" fill="#020617" />
+    <rect x="18" y="16" width="81" height="133" fill="#f1f5f9" />
+    <rect x="101" y="16" width="81" height="133" fill="#f1f5f9" />
+    {[35, 65, 135, 165].map((cx, i) => (
+      <g key={`bar-${i}`}>
+        <rect x={cx - 3} y="16" width="6" height="133" fill="#cbd5e1" />
+        <rect x={cx - 5} y="25" width="10" height="6" fill="#334155" rx="1" />
+        <rect x={cx - 5} y="125" width="10" height="6" fill="#334155" rx="1" />
+      </g>
+    ))}
+    <LogoCorsa x="25" y="45" scale="0.75" />
+    <g strokeWidth="4" strokeDasharray="8 8">
+      <line x1="18" y1="142" x2="99" y2="142" stroke="#ef4444" />
+      <line x1="22" y1="142" x2="99" y2="142" stroke="#ffffff" />
+      <line x1="101" y1="142" x2="182" y2="142" stroke="#ef4444" />
+      <line x1="105" y1="142" x2="182" y2="142" stroke="#ffffff" />
+    </g>
+    <g>
+      <rect x="82" y="11" width="36" height="6" fill="#0f172a" rx="2" />
+      <circle cx="87" cy="14" r="2" fill="#ef4444" className="animate-pulse" />
+      <circle cx="100" cy="14" r="2" fill="#ef4444" className="animate-pulse" />
+      <circle cx="113" cy="14" r="2" fill="#ef4444" className="animate-pulse" />
+    </g>
+    <rect x="12" y="155" width="176" height="12" fill="#64748b" />
+    <rect x="16" y="167" width="46" height="30" fill="#020617" rx="2" />
+    <rect x="138" y="167" width="46" height="30" fill="#020617" rx="2" />
+    <text x="39" y="188" fontFamily="Arial Black, sans-serif" fontSize="8" fill="#fff" textAnchor="middle" fontStyle="italic">CORSA</text>
+    <text x="161" y="188" fontFamily="Arial Black, sans-serif" fontSize="8" fill="#fff" textAnchor="middle" fontStyle="italic">CORSA</text>
+    <path d="M 45 167 L 55 190 L 145 190 L 155 167 L 145 167 L 138 184 L 62 184 L 55 167 Z" fill="#334155" />
+    <g strokeWidth="8" strokeDasharray="10 10">
+      <line x1="55" y1="194" x2="145" y2="194" stroke="#facc15" />
+      <line x1="60" y1="194" x2="145" y2="194" stroke="#000000" />
+    </g>
+  </svg>
+);
+
+const WeatherEffect = ({ intensity, mode }) => {
+  return (
+    <div className="absolute inset-0 pointer-events-none z-10 overflow-hidden">
+      {[...Array(Math.floor(30 * intensity))].map((_, i) => (
+        <div 
+          key={i} 
+          className="absolute bg-white/40 h-8 w-1 rounded-full"
+          style={{
+            left: `${Math.random() * 100}%`,
+            top: `-20%`,
+            transform: mode === 'lateral' ? 'rotate(25deg)' : 'rotate(0deg)',
+            animation: `fallRain ${0.3 + Math.random() * 0.2}s linear infinite`,
+            animationDelay: `${Math.random()}s`
+          }}
+        />
+      ))}
+      <style>{`
+        @keyframes fallRain { to { transform: translateY(120vh) translateX(-50px); } }
+      `}</style>
+    </div>
+  );
+};
+
+// ==========================================
+// COMPONENTE PRINCIPAL APP
+// ==========================================
+
+export default function App() {
+  // PANTALLAS: 'menu' | 'assembly' | 'driving'
+  const [screen, setScreen] = useState('menu'); 
+  const [gameMode, setGameMode] = useState('full'); // Modos: 'assembly_only' o 'full'
+  const [level, setLevel] = useState(1);
+  const [maxLevel, setMaxLevel] = useState(1);
+
+  const containerRef = useRef(null);
+  
+  // =====================================
+  // ESTADOS FASE 1: ENSAMBLAJE
+  // =====================================
+  const [truckPos, setTruckPos] = useState({ x: 75, y: 55 }); 
+  const startTimeRef = useRef(Date.now());
+  const isDraggingRef = useRef(false);
+  const [trailerPos, setTrailerPos] = useState({ x: 10, y: 55 });
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [isSnappable, setIsSnappable] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(0);
+  const [isAttached, setIsAttached] = useState(false);
+  const isAttachedRef = useRef(false);
+
+  // =====================================
+  // ESTADOS FASE 2: CONDUCCIÓN
+  // =====================================
+  const [, setTick] = useState(0); 
+  const keys = useRef({ ArrowLeft: false, ArrowRight: false });
+  const drivePhysics = useRef({
+    playerX: 50,
+    obstacles: [],
+    distance: 0,
+    isGameOver: false,
+    frameId: null
+  });
+
+  // Resultados
+  const [showResult, setShowResult] = useState(false);
+  const [stars, setStars] = useState(0);
+  const [gameOverText, setGameOverText] = useState("");
+
+  const currentConfig = LEVELS[level];
+
+  // ==========================================
+  // INICIALIZADORES
+  // ==========================================
+  const startAssemblyPhase = (lvl) => {
+    const config = LEVELS[lvl];
+    setLevel(lvl);
+    setTimeLeft(config.time);
+    
+    // Limpieza de inputs y estados para evitar que persista "GameOver"
+    keys.current = { ArrowLeft: false, ArrowRight: false };
+    
+    setTruckPos({ x: 75, y: 55 });
+    setTrailerPos({ x: 10, y: 55 });
+
+    isDraggingRef.current = false;
+    isAttachedRef.current = false;
+    setIsAttached(false);
+    setIsSnappable(false);
+    setShowResult(false);
+    startTimeRef.current = Date.now();
+    setScreen('assembly');
+  };
+
+  const startDrivingPhase = () => {
+    setScreen('driving');
+    keys.current = { ArrowLeft: false, ArrowRight: false };
+    drivePhysics.current = {
+      playerX: 50,
+      obstacles: [],
+      distance: currentConfig.driveDist,
+      isGameOver: false,
+      frameId: null
+    };
+    setTick(t => t + 1);
+  };
+
+  // ==========================================
+  // LOOP FASE 1: ENSAMBLAJE
+  // ==========================================
+  useEffect(() => {
+    if (screen !== 'assembly' || showResult || !currentConfig) return;
+    let animationFrameId;
+
+    const timerInterval = setInterval(() => {
+      setTimeLeft(prev => {
+        if (prev <= 1) {
+          clearInterval(timerInterval);
+          setGameOverText("¡TIEMPO AGOTADO!");
+          setStars(0);
+          setShowResult(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    const animate = () => {
+      const elapsed = Date.now() - startTimeRef.current;
+      
+      if (currentConfig.truckSpeed > 0) {
+        setTruckPos(prev => ({ ...prev, x: 75 + Math.sin(elapsed * currentConfig.truckSpeed) * currentConfig.truckAmp }));
+      }
+
+      if (currentConfig.wind > 0 && !isDraggingRef.current && !isAttachedRef.current) {
+        setTrailerPos(prev => {
+          return { ...prev, y: Math.min(85, prev.y + currentConfig.wind) };
+        });
+      }
+      animationFrameId = requestAnimationFrame(animate);
+    };
+    
+    animationFrameId = requestAnimationFrame(animate);
+    return () => { clearInterval(timerInterval); cancelAnimationFrame(animationFrameId); };
+  }, [screen, showResult, currentConfig]);
+
+  // ==========================================
+  // LOOP FASE 2: CONDUCCIÓN (60FPS)
+  // ==========================================
+  useEffect(() => {
+    if (screen !== 'driving') return;
+
+    // Controles de teclado
+    const handleKeyDown = (e) => { if (e.key in keys.current) keys.current[e.key] = true; };
+    const handleKeyUp = (e) => { if (e.key in keys.current) keys.current[e.key] = false; };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+
+    const loop = () => {
+      const physics = drivePhysics.current;
+      if (physics.isGameOver) return;
+
+      // 1. Mover Jugador (Sensibilidad reducida a la mitad para mayor control)
+      if (keys.current.ArrowLeft) physics.playerX -= 0.8; 
+      if (keys.current.ArrowRight) physics.playerX += 0.8; 
+      
+      physics.playerX = Math.max(15, Math.min(85, physics.playerX)); // Limites de la carretera
+
+      // 2. Mover Tráfico y depurar viejos
+      physics.obstacles.forEach(obs => { obs.y += currentConfig.driveSpeed; });
+      physics.obstacles = physics.obstacles.filter(obs => obs.y < 120);
+
+      // 3. Generar nuevo Tráfico (3 Carriles más amplios para que pase el tráiler)
+      if (Math.random() < currentConfig.obsFreq) {
+        const lanes = [20, 50, 80]; // Más separados entre sí
+        const lane = lanes[Math.floor(Math.random() * lanes.length)];
+        
+        // SISTEMA ANTI-MUROS: Asegurar que haya suficiente espacio libre arriba (mínimo 35% de pantalla de distancia)
+        // para que los autos no aparezcan juntos creando bloqueos imposibles de rebasar.
+        const isClear = !physics.obstacles.some(o => o.y < 35); 
+        
+        if (isClear) {
+          physics.obstacles.push({
+            id: Date.now() + Math.random(),
+            x: lane,
+            y: -20,
+            color: ['#ef4444', '#3b82f6', '#f59e0b', '#10b981', '#ffffff'][Math.floor(Math.random()*5)]
+          });
+        }
+      }
+
+      // 4. Colisiones (AABB)
+      const pX = physics.playerX;
+      const pY = 75; // Posición Y del jugador en pantalla
+      const pW = 12; // % ancho jugador
+      const pH = 25; // % alto jugador
+
+      const collided = physics.obstacles.some(obs => {
+        const oW = 10;
+        const oH = 20;
+        return (
+          Math.abs(pX - obs.x) < (pW + oW) / 2 &&
+          Math.abs(pY - obs.y) < (pH + oH) / 2
+        );
+      });
+
+      if (collided) {
+        physics.isGameOver = true;
+        setGameOverText("¡ACCIDENTE EN LA RUTA!");
+        setStars(0);
+        setShowResult(true);
+      } else {
+        // Avanzar distancia
+        physics.distance -= 1;
+        if (physics.distance <= 0) {
+          physics.isGameOver = true;
+          setGameOverText(`¡Ruta ${level} Completada!`);
+          setStars(3); 
+          setMaxLevel(Math.max(maxLevel, level + 1));
+          setShowResult(true);
+        }
+      }
+
+      if (!physics.isGameOver) {
+        setTick(t => t + 1);
+        physics.frameId = requestAnimationFrame(loop);
+      }
+    };
+
+    drivePhysics.current.frameId = requestAnimationFrame(loop);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      cancelAnimationFrame(drivePhysics.current.frameId);
+    };
+  }, [screen, level, currentConfig]);
+
+
+  // ==========================================
+  // EVENTOS RATÓN / TÁCTIL (ENSAMBLAJE)
+  // ==========================================
+  const target = { x: truckPos.x - 28.5, y: truckPos.y - 2.5 };
+
+  const handlePointerDown = (e) => {
+    if (showResult || isAttachedRef.current) return;
+    const container = containerRef.current.getBoundingClientRect();
+    const clickX = e.clientX - container.left;
+    const clickY = e.clientY - container.top;
+    const trailerCenterX = (trailerPos.x / 100) * container.width;
+    const trailerCenterY = (trailerPos.y / 100) * container.height;
+    setDragOffset({ x: clickX - trailerCenterX, y: clickY - trailerCenterY });
+    isDraggingRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e) => {
+    if (!isDraggingRef.current || !containerRef.current) return;
+    const container = containerRef.current.getBoundingClientRect();
+    let newX = ((e.clientX - container.left) - dragOffset.x) / container.width * 100;
+    let newY = ((e.clientY - container.top) - dragOffset.y) / container.height * 100;
+    
+    if (currentConfig.wind > 0) {
+       newY += (Math.random() * currentConfig.wind * 2);
+    }
+    setTrailerPos({ x: Math.max(5, Math.min(newX, 90)), y: Math.max(5, Math.min(newY, 90)) });
+
+    const distRatioX = (newX - target.x) * (16/9); 
+    const distRatioY = (newY - target.y);
+    setIsSnappable(Math.hypot(distRatioX, distRatioY) < 8); 
+  };
+
+  const handlePointerUp = () => {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+    
+    if (isSnappable) {
+      isAttachedRef.current = true;
+      setIsAttached(true);
+      setIsSnappable(false);
+      
+      if (gameMode === 'full') {
+        // ENGANCHE PERFECTO -> INICIAR FASE 2
+        setTimeout(() => {
+          startDrivingPhase();
+        }, 1000); 
+      } else {
+        // SOLO ENSAMBLAJE -> TERMINAR NIVEL
+        const percentTime = timeLeft / currentConfig.time;
+        let earnedStars = percentTime > 0.6 ? 3 : percentTime > 0.3 ? 2 : 1;
+        setStars(earnedStars);
+        setGameOverText(`¡Ensamblaje Completado!`);
+        setMaxLevel(Math.max(maxLevel, level + 1));
+        setTimeout(() => setShowResult(true), 1000); 
+      }
+    } else {
+      setIsSnappable(false);
+    }
+  };
+
+  const displayPos = isAttached ? target : (isSnappable ? target : trailerPos);
+
+  return (
+    <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-2 sm:p-6 font-sans select-none overflow-hidden">
+      <style>{`
+        @keyframes roadSpeed { from { transform: translateX(0); } to { transform: translateX(-100px); } }
+        @keyframes roadSpeedVertical { from { transform: translateY(0); } to { transform: translateY(100px); } }
+        .road-stripes-h { background-image: repeating-linear-gradient(90deg, transparent, transparent 50px, #ffffff 50px, #ffffff 100px); will-change: transform; }
+        .road-stripes-v { background-image: repeating-linear-gradient(180deg, transparent, transparent 50px, #ffffff 50px, #ffffff 100px); will-change: transform; }
+        .blueprint-bg { background-color: #0f172a; background-image: linear-gradient(#1e293b 1px, transparent 1px), linear-gradient(90deg, #1e293b 1px, transparent 1px); background-size: 40px 40px; }
+      `}</style>
+
+      {/* Encabezado */}
+      <div className="mb-4 text-center z-10">
+         <h1 className="text-3xl md:text-5xl font-black text-white uppercase italic tracking-widest drop-shadow-md" style={{ color: CORSA_BLUE, textShadow: '2px 2px 0 #fff, -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff' }}>
+           CORSA <span style={{ color: CORSA_GREEN }}>SIMULATOR</span>
+         </h1>
+      </div>
+
+      <div className="relative w-full max-w-6xl aspect-[16/9] bg-gradient-to-b from-sky-400 via-blue-300 to-indigo-100 rounded-[2rem] shadow-[0_0_50px_rgba(0,0,0,0.8)] overflow-hidden border-8 border-slate-800">
+        
+        {/* ========================================== */}
+        {/* MENÚ PRINCIPAL                             */}
+        {/* ========================================== */}
+        {screen === 'menu' && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center z-10 p-4 bg-slate-900/90 backdrop-blur-sm overflow-y-auto blueprint-bg">
+            <div className="flex bg-slate-800 p-2 rounded-full mb-6 shadow-inner border border-slate-700">
+              <button onClick={() => setGameMode('assembly_only')} className={`px-6 py-2 rounded-full font-bold transition-colors ${gameMode === 'assembly_only' ? 'bg-white text-slate-900 shadow' : 'text-slate-400 hover:text-white'}`}>Solo Ensamblar 🔧</button>
+              <button onClick={() => setGameMode('full')} className={`px-6 py-2 rounded-full font-bold transition-colors ${gameMode === 'full' ? 'bg-white text-slate-900 shadow' : 'text-slate-400 hover:text-white'}`}>Ensamblar y Ruta 🚛</button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 w-full max-w-4xl">
+              {Object.keys(LEVELS).map((key) => {
+                const lvlNum = parseInt(key);
+                const isUnlocked = lvlNum <= maxLevel;
+                const config = LEVELS[lvlNum];
+                return (
+                  <button key={key} onClick={() => isUnlocked && startAssemblyPhase(lvlNum)} className={`relative p-6 rounded-2xl flex flex-col items-center text-center transition-all border-b-4 ${isUnlocked ? 'bg-gradient-to-br from-slate-100 to-slate-200 border-slate-300 hover:scale-105 cursor-pointer' : 'bg-slate-800 border-slate-900 text-slate-500 cursor-not-allowed opacity-60'}`}>
+                    <span className="text-xl font-black mb-2" style={{ color: isUnlocked ? CORSA_BLUE : 'inherit' }}>NIVEL {lvlNum}</span>
+                    <span className="text-sm font-bold uppercase mb-1" style={{ color: isUnlocked ? CORSA_GREEN : 'inherit' }}>{config.name}</span>
+                    <div className="flex gap-2 mt-2 text-lg">
+                      <span>⏱️ {config.time}s</span>
+                      {config.dark && <span title="Modo Oscuro">🌙</span>}
+                      {config.wind > 0 && <span title="Ráfagas de Viento">🌪️</span>}
+                    </div>
+                    {!isUnlocked && <div className="absolute inset-0 flex items-center justify-center bg-black/60 rounded-2xl text-4xl">🔒</div>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================== */}
+        {/* FASE 1: ENSAMBLAJE                         */}
+        {/* ========================================== */}
+        {screen === 'assembly' && currentConfig && (
+          <div ref={containerRef} className="absolute inset-0 touch-none" onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={handlePointerUp}>
+            {currentConfig.wind > 0 && <WeatherEffect intensity={currentConfig.wind * 10} mode="lateral" />}
+            
+            <div className={`absolute top-10 right-24 w-28 h-28 rounded-full ${currentConfig.dark ? 'bg-slate-300 shadow-[0_0_50px_#fff]' : 'bg-yellow-200 shadow-[0_0_50px_#fef08a]'}`} />
+            <div className="absolute bottom-0 w-full h-[35%] bg-slate-800 border-t-[15px] flex flex-col justify-center overflow-hidden" style={{ borderColor: CORSA_GREEN }}>
+              <div className="h-4 road-stripes-h opacity-90" style={{ width: 'calc(100% + 100px)', animation: `roadSpeed ${currentConfig.truckSpeed > 0 ? '0.4s' : '0.8s'} linear infinite` }}></div>
+            </div>
+
+            <div className={`absolute transition-opacity duration-700 z-10 ${currentConfig.dark ? 'opacity-40' : 'opacity-100'} pointer-events-none`} style={{ left: `${truckPos.x}%`, top: `${truckPos.y}%`, transform: 'translate(-50%, -50%)', width: '40%', maxWidth: '420px' }}>
+              <TruckSideSVG isGlowing={isSnappable} />
+            </div>
+            <div className={`absolute inset-0 bg-slate-950 pointer-events-none transition-opacity duration-700 z-20 ${currentConfig.dark ? 'opacity-[0.85]' : 'opacity-0'}`} />
+            
+            <div className="absolute top-4 w-full px-8 flex justify-between items-start z-20 pointer-events-none">
+              <div className={`border-2 px-6 py-2 rounded-xl font-black text-xl shadow-lg flex flex-col items-center bg-white/95 border-[#002060] text-[#002060]`}>
+                <span className="text-xs" style={{ color: CORSA_GREEN }}>FASE 1: ENGANCHE</span>
+                {currentConfig.name}
+              </div>
+              <div className={`px-6 py-2 rounded-xl font-black text-3xl border-2 shadow-lg transition-colors ${timeLeft <= 5 ? 'bg-red-600 border-red-300 text-white animate-pulse' : 'bg-white/95 border-slate-300'}`} style={{ color: timeLeft > 5 ? CORSA_BLUE : '#fff' }}>
+                ⏱️ {timeLeft}s
+              </div>
+            </div>
+
+            {!isAttached && (
+              <div className="absolute top-32 w-full flex justify-center z-20 pointer-events-none">
+                <div className={`px-8 py-2 rounded-full font-black text-white text-lg shadow-xl border-2 uppercase tracking-widest transition-all duration-100 ${isSnappable ? 'scale-110' : 'scale-100'}`} style={{ backgroundColor: isSnappable ? CORSA_GREEN : CORSA_BLUE, borderColor: isSnappable ? '#fff' : CORSA_GREEN, opacity: isSnappable ? 1 : 0.8 }}>
+                  {isSnappable ? "¡PERFECTO! SUÉLTALO" : "ALINEA EL PERNO CON LA QUINTA RUEDA"}
+                </div>
+              </div>
+            )}
+
+            {isAttached && (
+               <div className="absolute inset-0 flex items-center justify-center z-40 bg-black/40">
+                  <h2 className="text-6xl font-black text-white drop-shadow-[0_0_20px_rgba(0,176,80,1)] uppercase animate-pulse tracking-widest">¡ENGANCHE SEGURO!</h2>
+               </div>
+            )}
+
+            <div className={`absolute ${!isAttached ? 'cursor-grab active:cursor-grabbing' : ''} z-30 transition-transform ${isDraggingRef.current && !isSnappable ? 'scale-105' : 'scale-100'}`} style={{ left: `${displayPos.x}%`, top: `${displayPos.y}%`, transform: `translate(-50%, -50%)`, width: '50%', maxWidth: '520px', filter: currentConfig.dark && !isSnappable && !isAttached ? 'drop-shadow(0 0 10px rgba(255,255,255,0.3))' : 'none' }} onPointerDown={handlePointerDown}>
+              <TrailerSideSVG />
+            </div>
+          </div>
+        )}
+
+        {/* ========================================== */}
+        {/* FASE 2: CONDUCCIÓN EN RUTA                 */}
+        {/* ========================================== */}
+        {screen === 'driving' && currentConfig && (
+          <div className="absolute inset-0 bg-slate-900 overflow-hidden touch-none">
+            {currentConfig.wind > 0 && <WeatherEffect intensity={currentConfig.wind * 10} mode="trasera" />}
+            <div className={`absolute inset-0 bg-slate-950 pointer-events-none transition-opacity duration-700 z-20 ${currentConfig.dark ? 'opacity-[0.85]' : 'opacity-0'}`} />
+
+            {/* Carretera */}
+            <div className="absolute inset-0 flex justify-center perspective-[1000px]">
+              <div className="absolute bottom-0 w-[60%] h-[100%] bg-slate-800 border-l-8 border-r-8 overflow-hidden flex justify-evenly" style={{ borderColor: CORSA_GREEN }}>
+                 <div className="w-4 road-stripes-v opacity-80" style={{ height: 'calc(100% + 100px)', top: '-100px', position: 'relative', animation: `roadSpeedVertical ${0.6 / currentConfig.driveSpeed}s linear infinite` }}></div>
+                 <div className="w-4 road-stripes-v opacity-80" style={{ height: 'calc(100% + 100px)', top: '-100px', position: 'relative', animation: `roadSpeedVertical ${0.6 / currentConfig.driveSpeed}s linear infinite` }}></div>
+              </div>
+            </div>
+
+            {/* HUD de Conducción */}
+            <div className="absolute top-4 w-full px-8 flex flex-col items-center z-30 pointer-events-none">
+              <div className="bg-white/95 px-6 py-2 rounded-xl font-black text-xl border-2 border-[#002060] text-[#002060] mb-2">
+                 FASE 2: EN RUTA - ¡REBASA EL TRÁFICO!
+              </div>
+              {/* Barra de progreso */}
+              <div className="w-1/2 h-6 bg-slate-800 border-2 border-slate-400 rounded-full overflow-hidden relative">
+                 <div 
+                   className="h-full bg-green-500 transition-all duration-75"
+                   style={{ width: `${Math.max(0, ((currentConfig.driveDist - drivePhysics.current.distance) / currentConfig.driveDist) * 100)}%` }}
+                 />
+                 <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white uppercase drop-shadow-md">Distancia Restante</div>
+              </div>
+            </div>
+
+            <div className="absolute bottom-4 w-full text-center z-30 pointer-events-none text-white/50 font-bold uppercase tracking-widest text-sm">
+               Control: Flechas ← → o toca los lados de la pantalla
+            </div>
+
+            {/* Vehículo Jugador (Tráiler) */}
+            <div className="absolute z-30" style={{ left: `${drivePhysics.current.playerX}%`, top: `75%`, transform: 'translate(-50%, -50%)', width: '22%', maxWidth: '180px' }}>
+               <TrailerRearSVG />
+            </div>
+
+            {/* Tráfico (Obstáculos) */}
+            {drivePhysics.current.obstacles.map(obs => (
+              <div key={obs.id} className="absolute z-20" style={{ left: `${obs.x}%`, top: `${obs.y}%`, transform: 'translate(-50%, -50%)', width: '15%', maxWidth: '120px' }}>
+                 <CarRearSVG color={obs.color} />
+              </div>
+            ))}
+
+            {/* Controles Táctiles Invisibles */}
+            <div className="absolute inset-0 flex z-40">
+              <div className="w-1/2 h-full" onPointerDown={() => keys.current.ArrowLeft = true} onPointerUp={() => keys.current.ArrowLeft = false} onPointerLeave={() => keys.current.ArrowLeft = false} />
+              <div className="w-1/2 h-full" onPointerDown={() => keys.current.ArrowRight = true} onPointerUp={() => keys.current.ArrowRight = false} onPointerLeave={() => keys.current.ArrowRight = false} />
+            </div>
+          </div>
+        )}
+
+        {/* ========================================== */}
+        {/* MODAL DE RESULTADOS COMÚN                  */}
+        {/* ========================================== */}
+        {showResult && (
+          <div 
+            className="absolute inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+            onPointerDown={(e) => e.stopPropagation()} // <-- Evita que el toque pase a los controles
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`rounded-[2rem] p-10 max-w-lg w-full text-center shadow-2xl border-[8px] bg-white border-[#002060]`}>
+              <h2 className={`text-4xl font-black mt-2 mb-2 uppercase`} style={{ color: stars > 0 ? CORSA_BLUE : '#ef4444' }}>{gameOverText}</h2>
+              {stars > 0 ? (
+                <div className="flex justify-center gap-4 mb-6 text-7xl">
+                  <span className={`transition-all ${stars >= 1 ? "opacity-100 scale-110 drop-shadow-[0_0_15px_#facc15]" : "opacity-20 grayscale"}`}>⭐</span>
+                  <span className={`transition-all ${stars >= 2 ? "opacity-100 scale-110 drop-shadow-[0_0_15px_#facc15]" : "opacity-20 grayscale"}`}>⭐</span>
+                  <span className={`transition-all ${stars >= 3 ? "opacity-100 scale-110 drop-shadow-[0_0_15px_#facc15]" : "opacity-20 grayscale"}`}>⭐</span>
+                </div>
+              ) : (
+                <div className="text-8xl mb-6">💥</div>
+              )}
+              <div className="flex flex-col gap-4">
+                {stars > 0 && level < 5 && (
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); startAssemblyPhase(level + 1); }} 
+                    className="text-white font-black py-4 px-6 rounded-2xl hover:translate-y-1 active:translate-y-3 text-xl uppercase transition-all" 
+                    style={{ backgroundColor: CORSA_GREEN, boxShadow: `0 6px 0 #00803a` }}
+                  >
+                    Siguiente Nivel ➡️
+                  </button>
+                )}
+                {stars === 0 && (
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); startAssemblyPhase(level); }} // <-- Event blocker añadido aquí
+                    className="text-white font-black py-4 px-6 rounded-2xl hover:translate-y-1 active:translate-y-3 text-xl uppercase transition-all" 
+                    style={{ backgroundColor: CORSA_BLUE, boxShadow: `0 6px 0 #001236` }}
+                  >
+                    Reintentar 🔄
+                  </button>
+                )}
+                <button 
+                  onClick={(e) => { e.stopPropagation(); setScreen('menu'); setShowResult(false); }} 
+                  className="bg-slate-200 text-slate-800 font-bold py-4 px-6 rounded-2xl hover:translate-y-1 active:translate-y-3 uppercase transition-all shadow-[0_6px_0_rgb(203,213,225)]"
+                >
+                  Menú Principal
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
